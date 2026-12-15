@@ -259,7 +259,13 @@ class Module extends AbstractModule
                 . '</style>';
         }
 
-        $body = preg_replace('#</form>#i', '</form>' . $injection, $body, 1);
+        // Insert the label literally, including text such as "$1" or "\1".
+        $body = preg_replace_callback(
+            '#</form>#i',
+            static fn (array $match) => $match[0] . $injection,
+            $body,
+            1
+        );
         $response->setContent($body);
     }
 
