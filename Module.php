@@ -13,20 +13,47 @@ use Oidc\Form\ConfigForm;
 use Oidc\Service\Configurator;
 use Omeka\Entity\User;
 use Omeka\Module\AbstractModule;
+use Omeka\Module\Exception\ModuleCannotInstallException;
 
 class Module extends AbstractModule
 {
+    private const AUTOLOADER = __DIR__ . '/vendor/autoload.php';
+    private const MISSING_DEPENDENCIES = 'OIDC dependencies are missing. Use the Oidc release ZIP or run "composer install --no-dev" in modules/Oidc.';
     private const BASE_URL_SETTING = 'oidc_base_url';
     private const BASE_URL_WARNING = 'OIDC: Public base URL is not set. OIDC sign-in is disabled until it is configured in the module settings.';
 
+    public static function hasAutoloader(): bool
+    {
+        return is_file(self::AUTOLOADER) && is_readable(self::AUTOLOADER);
+    }
+
+    public function install(ServiceLocatorInterface $serviceLocator): void
+    {
+        if (!self::hasAutoloader()) {
+            throw new ModuleCannotInstallException(self::MISSING_DEPENDENCIES);
+        }
+    }
+
     public function init(ModuleManager $moduleManager)
     {
-        require_once __DIR__ . '/vendor/autoload.php';
+        if (self::hasAutoloader()) {
+            require_once self::AUTOLOADER;
+        }
     }
 
     public function getConfig()
     {
-        return include __DIR__ . '/config/module.config.php';
+        $config = include __DIR__ . '/config/module.config.php';
+        if (!self::hasAutoloader()) {
+            // Omeka can still load the module's own classes, including its settings and blocks.
+            unset(
+                $config['router'],
+                $config['controllers'],
+                $config['service_manager']['factories']['Oidc\Client'],
+                $config['service_manager']['factories']['Omeka\AuthenticationService']
+            );
+        }
+        return $config;
     }
 
     /**
@@ -47,7 +74,11 @@ class Module extends AbstractModule
 
     public function onBootstrap(MvcEvent $event)
     {
+        // Keep password protections for managed accounts even if vendor/ was removed.
         parent::onBootstrap($event);
+        if (!self::hasAutoloader()) {
+            return;
+        }
 
         $acl = $this->getServiceLocator()->get('Omeka\Acl');
         $acl->allow(null, ['Oidc\Controller\OidcController']);
@@ -63,7 +94,9 @@ class Module extends AbstractModule
     {
         foreach ([\Omeka\Controller\LoginController::class, 'Omeka\Controller\Login'] as $id) {
             $sharedEventManager->attach($id, MvcEvent::EVENT_DISPATCH, [$this, 'blockOidcPasswordReset'], 100);
-            $sharedEventManager->attach($id, MvcEvent::EVENT_DISPATCH, [$this, 'redirectOidcLogout'], 100);
+            if (self::hasAutoloader()) {
+                $sharedEventManager->attach($id, MvcEvent::EVENT_DISPATCH, [$this, 'redirectOidcLogout'], 100);
+            }
         }
 
         foreach ([\Omeka\Controller\Admin\UserController::class, 'Omeka\Controller\Admin\User'] as $id) {
@@ -102,7 +135,9 @@ class Module extends AbstractModule
 
         $controller = $event->getTarget();
         $controller->messenger()->addError(
-            'This account is managed by your institutional identity provider. Please use the Sign In button.' // @translate
+            self::hasAutoloader()
+                ? 'This account is managed by your institutional identity provider. Please use the Sign In button.' // @translate
+                : 'Institutional sign-in is unavailable. Contact the administrator.' // @translate
         );
 
         $response = $event->getResponse();
@@ -297,6 +332,9 @@ class Module extends AbstractModule
     public function getConfigForm(PhpRenderer $renderer)
     {
         $services = $this->getServiceLocator();
+        if (!self::hasAutoloader()) {
+            $services->get('ControllerPluginManager')->get('messenger')->addWarning(self::MISSING_DEPENDENCIES);
+        }
         $settings = $services->get('Omeka\Settings');
         $form = $services->get('FormElementManager')->get(ConfigForm::class);
 

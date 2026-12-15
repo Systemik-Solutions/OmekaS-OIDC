@@ -29,26 +29,46 @@ Users sign in with their institutional credentials. The module creates an Omeka 
 
 ## Installation
 
-### Option A — Drop-in zip (recommended for production servers)
+### Release ZIP (recommended)
 
-1. Download or build the module zip 
-2. Extract into Omeka's `modules/` directory:
-   ```
-   omeka-s/modules/Oidc/
-   ```
-3. In Omeka admin → Modules, find **OIDC** and click **Install**.
-4. Click **Configure** to set up your IdP (see "Configuration" below).
+1. Download the `Oidc-<version>.zip` asset from the [latest release](https://github.com/Systemik-Solutions/OmekaS-OIDC/releases/latest).
+   It includes the Composer dependencies. GitHub's **Source code (zip)** and **Download ZIP** archives omit them.
+2. Extract the archive into Omeka's `modules/` directory. Check that `modules/Oidc/vendor/autoload.php` exists.
+3. In Omeka admin → Modules, find **OIDC**, click **Install**, then **Configure**.
 
-### Option B — From source (clone + Composer)
+### Ghent University Omeka S CLI
+
+Run these commands from the Omeka root. Replace the example URL with the
+asset URL for the release you want.
+
+```bash
+php omeka-s-cli.phar module:download https://github.com/Systemik-Solutions/OmekaS-OIDC/releases/download/v1.1.1/Oidc-1.1.1.zip
+php omeka-s-cli.phar module:install Oidc
+```
+
+The `gh:Systemik-Solutions/OmekaS-OIDC` shortcut clones the source. The CLI
+uses `composer.lock` to install dependencies and needs Composer on its PATH.
+Before running `module:install`, check for `modules/Oidc/vendor/autoload.php`.
+If it is missing, run `composer install --no-dev` inside `modules/Oidc`.
+
+### From source (Git and Composer)
 
 ```bash
 cd omeka-s/modules
-git clone <repo-url> Oidc
+git clone https://github.com/Systemik-Solutions/OmekaS-OIDC.git Oidc
 cd Oidc
 composer install --no-dev
 ```
 
-Then activate via Omeka admin → Modules → Install.
+Then install and configure **OIDC** in Omeka admin → Modules.
+
+### Restoring missing dependencies
+
+If an update removes `vendor/autoload.php`, restore the complete release ZIP
+or run `composer install --no-dev` inside `modules/Oidc`. You can keep the
+existing module settings. While dependencies are missing, OIDC sign-in is
+unavailable. Local accounts can still sign in at `/login`, and OIDC-managed
+accounts retain their password protections.
 
 ---
 

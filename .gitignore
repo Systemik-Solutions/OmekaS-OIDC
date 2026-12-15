@@ -1,5 +1,4 @@
 vendor
 .claude
-composer.lock
 .DS_Store
 node_modules

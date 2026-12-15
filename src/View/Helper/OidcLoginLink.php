@@ -2,6 +2,7 @@
 namespace Oidc\View\Helper;
 
 use Laminas\View\Helper\AbstractHelper;
+use Oidc\Module;
 use Oidc\Settings as S;
 use Omeka\Settings\Settings;
 
@@ -16,6 +17,9 @@ class OidcLoginLink extends AbstractHelper
 
     public function __invoke(array $options = []): string
     {
+        if (!Module::hasAutoloader()) {
+            return '';
+        }
         $view = $this->getView();
         $url = $view->url('oidc', ['action' => 'login']);
         return $view->partial('common/oidc-login-link', [
