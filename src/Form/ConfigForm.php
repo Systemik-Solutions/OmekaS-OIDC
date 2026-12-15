@@ -90,15 +90,31 @@ class ConfigForm extends Form
         ]);
 
         $this->add([
+            'name' => S::ROLE_SOURCE,
+            'type' => Element\Select::class,
+            'options' => [
+                'label' => 'Role source', // @translate
+                'info'  => 'Identity provider claims update roles at each login. Omeka keeps existing roles even when group membership changes. Review privileged accounts before switching to Omeka.', // @translate
+                'value_options' => [
+                    S::ROLE_SOURCE_CLAIMS => 'Identity provider claims', // @translate
+                    S::ROLE_SOURCE_LOCAL => 'Omeka', // @translate
+                ],
+                'empty_option' => null,
+            ],
+            'attributes' => [
+                'id' => 'oidc-role-source',
+            ],
+        ]);
+
+        $this->add([
             'name' => S::ROLE_CLAIM,
             'type' => Element\Text::class,
             'options' => [
                 'label' => 'Role claim', // @translate
-                'info'  => 'Claim name carrying the user\'s group membership values (CILogon: isMemberOf).', // @translate
+                'info'  => 'Required for Identity provider claims. Enter the group claim name, such as isMemberOf for CILogon. Leave blank for Omeka.', // @translate
             ],
             'attributes' => [
                 'id' => 'oidc-role-claim',
-                'required' => true,
                 'placeholder' => 'isMemberOf',
             ],
         ]);
@@ -108,7 +124,7 @@ class ConfigForm extends Form
             'type' => Element\Textarea::class,
             'options' => [
                 'label' => 'Roles map', // @translate
-                'info'  => 'One mapping per line as "group_substring = omeka_role". Substring is matched anywhere within a role-claim value.', // @translate
+                'info'  => 'Used only for Identity provider claims. Enter one "group_substring = omeka_role" mapping per line. The substring can appear anywhere in a group value.', // @translate
             ],
             'attributes' => [
                 'id' => 'oidc-roles-map',
@@ -122,29 +138,12 @@ class ConfigForm extends Form
             'type' => Element\Select::class,
             'options' => [
                 'label' => 'Default role', // @translate
-                'info'  => 'Fallback role assigned when no roles_map entry matches. Leave empty to deny access in that case.', // @translate
+                'info'  => 'Omeka requires a default role for new accounts. With Identity provider claims, this role applies when no group matches. Leave it blank to deny unmatched logins.', // @translate
                 'value_options' => self::ROLE_CHOICES,
                 'empty_option' => null,
             ],
             'attributes' => [
                 'id' => 'oidc-role-default',
-            ],
-        ]);
-
-        $this->add([
-            'name' => S::ROLE_SOURCE,
-            'type' => Element\Select::class,
-            'options' => [
-                'label' => 'Role source', // @translate
-                'info'  => 'Where a user\'s Omeka role comes from. "Identity provider claims" re-derives it on every login, so removing a user from a group revokes their role. "Omeka" uses the default role for new accounts only and never touches an existing account\'s role, for providers that expose no group membership.', // @translate
-                'value_options' => [
-                    S::ROLE_SOURCE_CLAIMS => 'Identity provider claims', // @translate
-                    S::ROLE_SOURCE_LOCAL => 'Omeka', // @translate
-                ],
-                'empty_option' => null,
-            ],
-            'attributes' => [
-                'id' => 'oidc-role-source',
             ],
         ]);
 
@@ -238,6 +237,11 @@ class ConfigForm extends Form
         ]);
         $inputFilter->add([
             'name' => S::ACCESS_GUARD_VALUE,
+            'required' => false,
+            'allow_empty' => true,
+        ]);
+        $inputFilter->add([
+            'name' => S::ROLE_CLAIM,
             'required' => false,
             'allow_empty' => true,
         ]);

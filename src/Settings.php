@@ -22,7 +22,7 @@ final class Settings
     /** Roles are derived from the IdP claims on every login. */
     const ROLE_SOURCE_CLAIMS = 'claims';
 
-    /** Roles are managed in Omeka; claims only seed the role of a new account. */
+    /** Omeka manages roles. New accounts receive the configured default role. */
     const ROLE_SOURCE_LOCAL = 'local';
 
     const ROLE_SOURCES = [

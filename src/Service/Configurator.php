@@ -102,8 +102,16 @@ class Configurator
             throw new InvalidConfigurationException('scopes must include "openid".');
         }
 
+        $roleSource = $this->effective($data, S::ROLE_SOURCE);
+        if (!in_array($roleSource, S::ROLE_SOURCES, true)) {
+            throw new InvalidConfigurationException('role_source must be "claims" or "local".');
+        }
+
         $roleClaim = $this->effective($data, S::ROLE_CLAIM);
-        if (!is_string($roleClaim) || $roleClaim === '') {
+        if ($roleClaim !== null && !is_string($roleClaim)) {
+            throw new InvalidConfigurationException('role_claim must be a string or null.');
+        }
+        if ($roleSource === S::ROLE_SOURCE_CLAIMS && trim($roleClaim ?? '') === '') {
             throw new InvalidConfigurationException('role_claim must be a non-empty string.');
         }
 
@@ -129,12 +137,6 @@ class Configurator
             throw new InvalidConfigurationException('role_default is not a recognised Omeka role.');
         }
 
-        $roleSource = $this->effective($data, S::ROLE_SOURCE);
-        if (!in_array($roleSource, S::ROLE_SOURCES, true)) {
-            throw new InvalidConfigurationException('role_source must be "claims" or "local".');
-        }
-        // "local" never consults the claims, so the default is the only role a new
-        // account can get and leaving it unset would deny every first login.
         if ($roleSource === S::ROLE_SOURCE_LOCAL && $roleDefault === null) {
             throw new InvalidConfigurationException('role_default is required when role_source is "local".');
         }

@@ -2,7 +2,7 @@
 
 OpenID Connect (OIDC) Single Sign-On module for Omeka S. Designed primarily for **CILogon** (US) and **AAF CILogon** (Australia), but works against any standards-compliant OIDC identity provider.
 
-Users sign in with their existing institutional credentials. Omeka accounts are created on first login (just-in-time provisioning) and roles are assigned automatically based on group membership.
+Users sign in with their institutional credentials. The module creates an Omeka account on first login. Roles can come from the identity provider's groups or be managed in Omeka.
 
 ---
 
@@ -70,10 +70,10 @@ After install, go to **Admin → Modules → OIDC → Configure**. The settings 
 
 | Field | Description |
 |---|---|
-| **Role claim** | Name of the claim carrying group memberships. CILogon: `isMemberOf`. Dex: `groups`. AAF: varies — check the actual claims (see "Debugging claims"). |
-| **Roles map** | Lines like `<group-substring> = <omeka-role>`. Substring is matched anywhere within a claim value, so `omeka-instance-a-editor` matches the COU path `CO:COU:omeka-instance-a-editor:members:active`. |
-| **Default role** | Fallback role when no roles_map entry matches. Leave blank to **deny** unmapped users. |
-| **Role source** | `Identity provider claims` (default) re-derives the role from the claims on every login, so removing a user from a group revokes their role in Omeka. `Omeka` uses **Default role** for new accounts only and never changes an existing account's role. |
+| **Role source** | **Identity provider claims** (default) checks group membership on each login. **Omeka** lets administrators manage roles under **Admin → Users**. |
+| **Role claim** | Required for **Identity provider claims**. Enter the name of the group claim, such as `isMemberOf` for CILogon or `groups` for Dex. **Omeka** ignores this field. |
+| **Roles map** | Used only for **Identity provider claims**. Enter one `<group-substring> = <omeka-role>` per line. For example, `omeka-instance-a-editor` matches `CO:COU:omeka-instance-a-editor:members:active`. |
+| **Default role** | **Omeka** requires a starting role for new accounts. With **Identity provider claims**, this role applies if no group matches. Leave it blank to deny unmatched logins. |
 | **Access-guard claim** / **Access-guard value** | **Optional gate** — restricts who can sign in. Both fields must be set together for the gate to activate; leave both blank to disable it. A partially configured pair is rejected. Set them only if you want to limit access to a specific institution, project group, or affiliation. |
 
 **Allowed Omeka role IDs:** `global_admin`, `site_admin`, `editor`, `reviewer`, `author`, `researcher`. Note that `site_admin` is displayed as **"Supervisor"** in the Omeka UI but the internal ID is `site_admin`.
@@ -159,7 +159,7 @@ When Omeka runs behind a TLS-terminating reverse proxy, set **Public base URL** 
    ↓
 7. Access guard check (if configured)
    ↓
-8. Role resolved from claims via roles_map / default
+8. Check group mappings or the starting role for new Omeka accounts
    ↓
 9. Session ID is regenerated; login stops if rotation fails
    ↓
@@ -178,7 +178,7 @@ When Omeka runs behind a TLS-terminating reverse proxy, set **Public base URL** 
 - **Required email:** the IdP must return a non-empty string `email` claim. Login is denied with an actionable error when the claim is missing; the module never fabricates placeholder addresses.
 - **Provisioning:** new user created on first login with a random 32-byte password (never disclosed — the account is OIDC-only).
 - **Existing email addresses:** local accounts are never linked to OIDC identities automatically. If the IdP-provided email belongs to another Omeka user, login is denied until an administrator reconciles the accounts.
-- **Sync on every login:** name and email are re-derived from claims and updated if changed. The role is too while **Role source** is `Identity provider claims`, so manual role overrides in Omeka admin will be **overwritten** on next login; set **Role source** to `Omeka` to manage roles in Omeka instead.
+- **Profile updates** — The module syncs name and email on every successful login. **Role source** determines whether it also updates the role.
 - **Local password protection:**
   - Forgot-password flow blocked for OIDC users on the standard login page.
   - Change-password fieldset hidden and blocked on the user edit page.
@@ -188,23 +188,27 @@ When Omeka runs behind a TLS-terminating reverse proxy, set **Public base URL** 
 
 ## Managing roles in Omeka
 
-**Role source** defaults to `Identity provider claims`, which is what makes the module an
-access-revocation mechanism: the role is re-derived from the claims on every login, so
-removing a user from a mapped group in the IdP takes their role away in Omeka too. Leave
-it there whenever the provider exposes group membership.
+By default, **Identity provider claims** (`oidc_role_source = claims`) recalculates
+roles at each login. If a user loses their last mapped group, the module assigns
+the default role or denies login if no default is set. A denied login leaves the
+stored role unchanged.
 
-Set it to `Omeka` when the provider has no group claim to map. Every user would otherwise
-resolve to **Default role** on every login, which silently reverts any role an
-administrator assigns in `Admin -> Users`. With `Omeka`:
+If your provider sends no group information, the default role can overwrite
+manual changes at every login. To keep those changes, use **Omeka** (`oidc_role_source = local`).
 
-- a new account is provisioned with **Default role**, which is therefore required,
-- an existing account keeps whatever role it has; the claims are not consulted,
-- name and email are still synced from the claims on every login.
+1. **Review existing accounts before switching.** A user previously denied access
+   because they lost a group may regain access with their old role. Review privileged
+   roles and deactivate accounts that should remain blocked.
+2. Under **Admin → Modules → OIDC → Configure**, set **Role source** to **Omeka**.
+   Choose a **Default role** for new accounts, such as `researcher`. You can leave
+   **Role claim** and **Roles map** blank.
+3. Manage roles under **Admin → Users**. If you promote a researcher to editor,
+   they keep the editor role at their next login.
 
-The trade-off is explicit: **role revocation is no longer driven by the IdP.** Removing a
-user from a group no longer changes their Omeka role, and access is governed by the
-access guard, by the account being deactivated in Omeka, or by the provider refusing to
-authenticate them at all.
+In **Omeka** mode, group changes no longer update or revoke roles. The provider
+must still authenticate the user, the account must be active, and any configured
+access guard still applies. To return to **Identity provider claims**, supply the
+role claim and review the mappings and default role before saving.
 
 ## Routes
 
