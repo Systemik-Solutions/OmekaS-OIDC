@@ -60,7 +60,7 @@ final class Settings
         self::HIDE_LOCAL_LOGIN   => true,
         self::REDIRECT           => 'home',
         self::CLAIMS_DISPLAY     => [],
-        self::LOGIN_LABEL        => 'Log in with CILogon',
+        self::LOGIN_LABEL        => 'Log in with CILogon', // @translate
         self::ROLE_SOURCE        => self::ROLE_SOURCE_CLAIMS,
     ];
 

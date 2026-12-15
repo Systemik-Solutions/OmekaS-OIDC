@@ -25,13 +25,16 @@ class OidcLoginLink extends AbstractHelper
         ]);
     }
 
-    /**
-     * The configured button label, falling back to the default for a label
-     * that was saved empty.
-     */
     public function label(): string
     {
-        $label = $this->settings->get(S::LOGIN_LABEL, S::DEFAULTS[S::LOGIN_LABEL]);
-        return is_string($label) && trim($label) !== '' ? $label : S::DEFAULTS[S::LOGIN_LABEL];
+        $default = S::DEFAULTS[S::LOGIN_LABEL];
+        $label = $this->settings->get(S::LOGIN_LABEL);
+
+        // Saving the configuration form can store the English default explicitly.
+        if (!is_string($label) || trim($label) === '' || $label === $default) {
+            return $this->getView()->translate($default);
+        }
+
+        return $label;
     }
 }

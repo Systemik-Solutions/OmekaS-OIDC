@@ -181,7 +181,7 @@ class ConfigForm extends Form
             ],
             'attributes' => [
                 'id' => 'oidc-login-label',
-                'placeholder' => 'Log in with CILogon',
+                'placeholder' => S::DEFAULTS[S::LOGIN_LABEL],
             ],
         ]);
 
