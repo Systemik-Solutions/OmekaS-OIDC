@@ -29,7 +29,10 @@ class OidcLoginLink extends AbstractBlockLayout
             'name' => 'o:block[__blockIndex__][o:data][label]',
             'type' => Element\Text::class,
             'options' => ['label' => 'Button label'], // @translate
-            'attributes' => ['value' => $data['label'] ?? $view->plugin('oidcLoginLink')->label()],
+            'attributes' => [
+                'value' => $this->labelOverride($data) ?? '',
+                'placeholder' => $view->plugin('oidcLoginLink')->label(),
+            ],
         ]);
         $form->add([
             'name' => 'o:block[__blockIndex__][o:data][show_local_link]',
@@ -46,8 +49,14 @@ class OidcLoginLink extends AbstractBlockLayout
     {
         $data = $block->data();
         return $view->oidcLoginLink([
-            'label' => $data['label'] ?? null,
+            'label' => $this->labelOverride($data),
             'showLocalLink' => !empty($data['show_local_link']),
         ]);
+    }
+
+    private function labelOverride(array $data): ?string
+    {
+        $label = $data['label'] ?? null;
+        return is_string($label) && trim($label) !== '' ? $label : null;
     }
 }
