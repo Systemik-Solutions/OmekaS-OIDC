@@ -72,11 +72,33 @@ After install, go to **Admin → Modules → OIDC → Configure**. The settings 
 |---|---|
 | **Role source** | **Identity provider claims** (default) checks group membership on each login. **Omeka** lets administrators manage roles under **Admin → Users**. |
 | **Role claim** | Required for **Identity provider claims**. Enter the name of the group claim, such as `isMemberOf` for CILogon or `groups` for Dex. **Omeka** ignores this field. |
-| **Roles map** | Used only for **Identity provider claims**. Enter one `<group-substring> = <omeka-role>` per line. For example, `omeka-instance-a-editor` matches `CO:COU:omeka-instance-a-editor:members:active`. |
+| **Role matching mode** | Choose **Substring** (default) or **Exact** for the keys in the roles map. |
+| **Roles map** | Used only for **Identity provider claims**. Enter one `<claim value> = <omeka-role>` mapping per line. The module checks that keys are non-empty strings and that roles are among the six IDs below. It cannot check whether a key exists at your provider. |
 | **Default role** | **Omeka** requires a starting role for new accounts. With **Identity provider claims**, this role applies if no group matches. Leave it blank to deny unmatched logins. |
 | **Access-guard claim** / **Access-guard value** | **Optional gate** — restricts who can sign in. Both fields must be set together for the gate to activate; leave both blank to disable it. A partially configured pair is rejected. Set them only if you want to limit access to a specific institution, project group, or affiliation. |
+| **Access guard matching mode** | Choose **Substring** (default) or **Exact** independently of role matching. This guard also applies when Omeka manages roles. |
 
 **Allowed Omeka role IDs:** `global_admin`, `site_admin`, `editor`, `reviewer`, `author`, `researcher`. Note that `site_admin` is displayed as **"Supervisor"** in the Omeka UI but the internal ID is `site_admin`.
+
+#### Choosing how claims match
+
+Both modes are case-sensitive and compare each string in a multi-valued claim separately.
+Existing installations keep **Substring** matching until you change a setting.
+
+- **Substring** matches text anywhere in a value. For example, `omeka-instance-a-editor` matches `CO:COU:omeka-instance-a-editor:members:active`.
+- **Exact** requires the entire value. A key of `admin` matches only `admin`, so `admins-readonly` and `project-admin-pending` do not grant that role. Use this mode for complete group names or email addresses. Characters such as `@`, `^` and `$` are literal in both modes.
+
+The roles map uses the last `=` on each line as the separator. This lets you
+map a full directory group name, for example `CN=Editors,OU=Library = editor`.
+
+You can use **Substring** for a CILogon group path and **Exact** for an access guard
+that requires a specific affiliation. Check the values your provider sends before
+changing modes. An unmatched guard denies login. An unmatched role mapping uses
+the default role or denies login if the default is blank.
+
+For programmatic configuration, set `role_match_mode` and `access_guard_match_mode`
+to `substring` or `exact`. The stored keys are `oidc_role_match_mode` and
+`oidc_access_guard_match_mode`.
 
 ### 3. UI / behaviour
 
@@ -130,9 +152,11 @@ omeka-instance-a-researcher
 | Client Secret | *(from CILogon approval email)* |
 | Scopes | `openid email profile org.cilogon.userinfo` |
 | Role claim | `isMemberOf` |
+| Role matching mode | Substring for COU names within full group paths |
 | Roles map | one line per COU → role mapping |
 | Default role | blank (recommended) — denies users with no mapped COU |
 | Access-guard claim | `isMemberOf` |
+| Access guard matching mode | Substring for the instance prefix below |
 | Access-guard value | `omeka-instance-a` (or whatever prefix you chose) |
 | Hide local login | checked |
 

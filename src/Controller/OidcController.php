@@ -17,6 +17,7 @@ use Laminas\Session\SessionManager;
 use Laminas\View\Model\ViewModel;
 use Oidc\Exception\NotConfiguredException;
 use Oidc\Settings as S;
+use Oidc\Stdlib\ClaimMatcher;
 use Oidc\Stdlib\PublicUrl;
 use Oidc\Stdlib\RedirectUrl;
 use Omeka\Entity\User;
@@ -208,8 +209,14 @@ class OidcController extends AbstractActionController
             $this->logger->err('OIDC access guard is partially configured; login denied.');
             return $this->denied('OIDC access control is not configured correctly. Contact the administrator.');
         }
-        if ($hasGuardClaim && !$this->claimContains($claims, $guardClaim, $guardValue)) {
-            return $this->denied('You are not authorised to access this site. Contact the administrator.');
+        if ($hasGuardClaim) {
+            $guardMode = $this->settings->get(
+                S::ACCESS_GUARD_MATCH_MODE,
+                S::DEFAULTS[S::ACCESS_GUARD_MATCH_MODE]
+            );
+            if (!ClaimMatcher::matches($claims[$guardClaim] ?? null, $guardValue, $guardMode)) {
+                return $this->denied('You are not authorised to access this site. Contact the administrator.');
+            }
         }
 
         $sub = $claims['sub'] ?? null;
@@ -484,31 +491,31 @@ class OidcController extends AbstractActionController
     }
 
     /**
-     * Decide which Omeka role the user should have based on their group
-     * claim values (e.g. CILogon's isMemberOf). Substring-matches each
-     * claim value against the roles_map; if multiple entries match, the
-     * highest-privilege role wins. Falls back to role_default, or null
-     * (deny) if no default is configured.
+     * The highest-privilege matching role wins. Fall back to role_default
+     * when nothing matches, or deny login if no default is configured.
      */
     private function resolveRole(array $claims): ?string
     {
         $claimName = $this->settings->get(S::ROLE_CLAIM, S::DEFAULTS[S::ROLE_CLAIM]);
+        $mode = $this->settings->get(S::ROLE_MATCH_MODE, S::DEFAULTS[S::ROLE_MATCH_MODE]);
+        if (!in_array($mode, S::MATCH_MODES, true)) {
+            $this->logger->err('OIDC role matching mode is invalid. Login denied.');
+            return null;
+        }
         $map = $this->settings->get(S::ROLES_MAP, []);
         $default = $this->settings->get(S::ROLE_DEFAULT, S::DEFAULTS[S::ROLE_DEFAULT]);
 
-        $values = $claims[$claimName] ?? null;
-        if (!is_array($values)) {
-            $values = $values === null ? [] : [(string) $values];
+        $claim = $claims[$claimName] ?? null;
+        // Preserve the original scalar conversion only for substring role mappings.
+        if ($mode === S::MATCH_SUBSTRING && is_scalar($claim)) {
+            $claim = (string) $claim;
         }
 
         $matched = [];
         if (is_array($map)) {
             foreach ($map as $key => $role) {
-                foreach ($values as $value) {
-                    if (is_string($value) && $key !== '' && str_contains($value, (string) $key)) {
-                        $matched[] = $role;
-                        break;
-                    }
+                if (ClaimMatcher::matches($claim, (string) $key, $mode)) {
+                    $matched[] = $role;
                 }
             }
         }
@@ -521,23 +528,6 @@ class OidcController extends AbstractActionController
             return (self::PRIVILEGE_ORDER[$b] ?? 0) <=> (self::PRIVILEGE_ORDER[$a] ?? 0);
         });
         return $matched[0];
-    }
-
-    /**
-     * Access-guard helper: return true when at least one value of the given
-     * claim contains the required substring. Used to gate access to this
-     * Omeka instance (e.g. require "omeka-instance-a" in any isMemberOf value).
-     */
-    private function claimContains(array $claims, string $claimName, string $needle): bool
-    {
-        $value = $claims[$claimName] ?? null;
-        $values = is_array($value) ? $value : [$value];
-        foreach ($values as $v) {
-            if (is_string($v) && $needle !== '' && str_contains($v, $needle)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**

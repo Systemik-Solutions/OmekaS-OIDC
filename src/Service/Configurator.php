@@ -16,10 +16,12 @@ class Configurator
         'client_secret'       => S::CLIENT_SECRET,
         'scopes'              => S::SCOPES,
         'role_claim'          => S::ROLE_CLAIM,
+        'role_match_mode'     => S::ROLE_MATCH_MODE,
         'roles_map'           => S::ROLES_MAP,
         'role_default'        => S::ROLE_DEFAULT,
         'access_guard_claim'  => S::ACCESS_GUARD_CLAIM,
         'access_guard_value'  => S::ACCESS_GUARD_VALUE,
+        'access_guard_match_mode' => S::ACCESS_GUARD_MATCH_MODE,
         'hide_local_login'    => S::HIDE_LOCAL_LOGIN,
         'redirect'            => S::REDIRECT,
         'claims_display'      => S::CLAIMS_DISPLAY,
@@ -113,6 +115,15 @@ class Configurator
         }
         if ($roleSource === S::ROLE_SOURCE_CLAIMS && trim($roleClaim ?? '') === '') {
             throw new InvalidConfigurationException('role_claim must be a non-empty string.');
+        }
+
+        foreach ([S::ROLE_MATCH_MODE, S::ACCESS_GUARD_MATCH_MODE] as $key) {
+            if (!in_array($this->effective($data, $key), S::MATCH_MODES, true)) {
+                throw new InvalidConfigurationException(sprintf(
+                    '%s must be "substring" or "exact".',
+                    $key
+                ));
+            }
         }
 
         $map = $this->effective($data, S::ROLES_MAP);

@@ -9,6 +9,11 @@ class ConfigForm extends Form
 {
     private const ACCESS_GUARD_PAIR_ERROR = 'Access-guard claim and access-guard value must either both be set or both be blank.';
 
+    private const MATCH_CHOICES = [
+        S::MATCH_SUBSTRING => 'Substring', // @translate
+        S::MATCH_EXACT => 'Exact', // @translate
+    ];
+
     // TODO. for secret find somethig to fill
     private const ROLE_CHOICES = [
         ''             => '[ none ]',
@@ -120,11 +125,22 @@ class ConfigForm extends Form
         ]);
 
         $this->add([
+            'name' => S::ROLE_MATCH_MODE,
+            'type' => Element\Select::class,
+            'options' => [
+                'label' => 'Role matching mode', // @translate
+                'info' => 'Exact matches a whole claim value. Substring matches any part of it. Both are case-sensitive.', // @translate
+                'value_options' => self::MATCH_CHOICES,
+            ],
+            'attributes' => ['id' => 'oidc-role-match-mode'],
+        ]);
+
+        $this->add([
             'name' => S::ROLES_MAP,
             'type' => Element\Textarea::class,
             'options' => [
                 'label' => 'Roles map', // @translate
-                'info'  => 'Used only for Identity provider claims. Enter one "group_substring = omeka_role" mapping per line. The substring can appear anywhere in a group value.', // @translate
+                'info'  => 'Used only for Identity provider claims. Enter one "claim value = omeka_role" mapping per line.', // @translate
             ],
             'attributes' => [
                 'id' => 'oidc-roles-map',
@@ -160,11 +176,22 @@ class ConfigForm extends Form
         ]);
 
         $this->add([
+            'name' => S::ACCESS_GUARD_MATCH_MODE,
+            'type' => Element\Select::class,
+            'options' => [
+                'label' => 'Access guard matching mode', // @translate
+                'info' => 'Exact requires a whole claim value. Substring allows a partial match. Both are case-sensitive and independent of role matching.', // @translate
+                'value_options' => self::MATCH_CHOICES,
+            ],
+            'attributes' => ['id' => 'oidc-access-guard-match-mode'],
+        ]);
+
+        $this->add([
             'name' => S::ACCESS_GUARD_VALUE,
             'type' => Element\Text::class,
             'options' => [
                 'label' => 'Access-guard value', // @translate
-                'info'  => 'Required substring that must appear in at least one value of the access-guard claim.', // @translate
+                'info'  => 'At least one value of the access-guard claim must match this text. Leave both the claim and value blank to disable the guard.', // @translate
             ],
             'attributes' => [
                 'id' => 'oidc-access-guard-value',
@@ -334,7 +361,8 @@ class ConfigForm extends Form
             $out[S::BASE_URL] = trim($out[S::BASE_URL]);
         }
         if (isset($out[S::ROLES_MAP]) && is_string($out[S::ROLES_MAP])) {
-            $out[S::ROLES_MAP] = self::linesToArray($out[S::ROLES_MAP]);
+            // A full directory group name may itself contain equals signs.
+            $out[S::ROLES_MAP] = self::linesToArray($out[S::ROLES_MAP], splitAtLast: true);
         }
         if (isset($out[S::CLAIMS_DISPLAY]) && is_string($out[S::CLAIMS_DISPLAY])) {
             $out[S::CLAIMS_DISPLAY] = self::linesToArray($out[S::CLAIMS_DISPLAY]);
@@ -368,7 +396,7 @@ class ConfigForm extends Form
         return implode("\n", $lines);
     }
 
-    private static function linesToArray(string $text): array
+    private static function linesToArray(string $text, bool $splitAtLast = false): array
     {
         $out = [];
         foreach (preg_split('/\r?\n/', $text) ?: [] as $line) {
@@ -376,12 +404,13 @@ class ConfigForm extends Form
             if ($line === '' || $line[0] === '#') {
                 continue;
             }
-            if (!str_contains($line, '=')) {
+            $separator = $splitAtLast ? strrpos($line, '=') : strpos($line, '=');
+            if ($separator === false) {
                 continue;
             }
-            [$k, $v] = array_map('trim', explode('=', $line, 2));
+            $k = trim(substr($line, 0, $separator));
             if ($k !== '') {
-                $out[$k] = $v;
+                $out[$k] = trim(substr($line, $separator + 1));
             }
         }
         return $out;
