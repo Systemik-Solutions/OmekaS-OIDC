@@ -234,6 +234,20 @@ must still authenticate the user, the account must be active, and any configured
 access guard still applies. To return to **Identity provider claims**, supply the
 role claim and review the mappings and default role before saving.
 
+## Diagnosing refused logins
+
+Search the Omeka application log for `OIDC login denied`. The module logs a
+`WARN` entry with the reason (`access_guard_failed`, `no_role`, or
+`inactive_account`), the subject (`sub`) and the issuer (`iss`). For a guard
+or role check, `claim` names the configured claim and `claim_present` tells
+you whether the provider sent it. If it is missing, check the claim name
+and requested scopes. If it is present, check the match mode and configured
+guard value or role mappings.
+
+Omeka must have logging enabled (`logger.log`) at a priority that includes
+`WARN`. Check `logger.path` for the destination. Restrict access to the log
+because subject and issuer together identify an account.
+
 ## Routes
 
 | URL | Purpose |

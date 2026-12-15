@@ -215,6 +215,7 @@ class OidcController extends AbstractActionController
                 S::DEFAULTS[S::ACCESS_GUARD_MATCH_MODE]
             );
             if (!ClaimMatcher::matches($claims[$guardClaim] ?? null, $guardValue, $guardMode)) {
+                $this->logLoginRefusal('access_guard_failed', $claims, $guardClaim);
                 return $this->denied('You are not authorised to access this site. Contact the administrator.');
             }
         }
@@ -233,15 +234,21 @@ class OidcController extends AbstractActionController
         }
 
         $localRoles = S::ROLE_SOURCE_LOCAL === $this->settings->get(S::ROLE_SOURCE, S::DEFAULTS[S::ROLE_SOURCE]);
-        $role = $localRoles
-            ? $this->settings->get(S::ROLE_DEFAULT, S::DEFAULTS[S::ROLE_DEFAULT])
-            : $this->resolveRole($claims);
+        if ($localRoles) {
+            $roleClaim = null;
+            $role = $this->settings->get(S::ROLE_DEFAULT, S::DEFAULTS[S::ROLE_DEFAULT]);
+        } else {
+            $roleClaim = $this->settings->get(S::ROLE_CLAIM, S::DEFAULTS[S::ROLE_CLAIM]);
+            $role = $this->resolveRole($claims[$roleClaim] ?? null);
+        }
         if ($role === null) {
+            $this->logLoginRefusal('no_role', $claims, $roleClaim);
             return $this->denied('Your account has no role assigned for this site. Contact the administrator.');
         }
 
         $user = $this->findUserBySubIss($sub, $iss);
         if ($user && !$user->isActive()) {
+            $this->logLoginRefusal('inactive_account', $claims);
             return $this->denied('Your account is inactive. Contact the administrator.');
         }
         if ($this->claimedEmailBelongsToAnotherUser($email, $user)) {
@@ -494,9 +501,8 @@ class OidcController extends AbstractActionController
      * The highest-privilege matching role wins. Fall back to role_default
      * when nothing matches, or deny login if no default is configured.
      */
-    private function resolveRole(array $claims): ?string
+    private function resolveRole(mixed $claim): ?string
     {
-        $claimName = $this->settings->get(S::ROLE_CLAIM, S::DEFAULTS[S::ROLE_CLAIM]);
         $mode = $this->settings->get(S::ROLE_MATCH_MODE, S::DEFAULTS[S::ROLE_MATCH_MODE]);
         if (!in_array($mode, S::MATCH_MODES, true)) {
             $this->logger->err('OIDC role matching mode is invalid. Login denied.');
@@ -505,7 +511,6 @@ class OidcController extends AbstractActionController
         $map = $this->settings->get(S::ROLES_MAP, []);
         $default = $this->settings->get(S::ROLE_DEFAULT, S::DEFAULTS[S::ROLE_DEFAULT]);
 
-        $claim = $claims[$claimName] ?? null;
         // Preserve the original scalar conversion only for substring role mappings.
         if ($mode === S::MATCH_SUBSTRING && is_scalar($claim)) {
             $claim = (string) $claim;
@@ -613,6 +618,24 @@ class OidcController extends AbstractActionController
             return '/';
         }
         return $absolute;
+    }
+
+    private function logLoginRefusal(string $reason, array $claims, ?string $claimName = null): void
+    {
+        // The guard can reject a login before its identifiers have been checked.
+        $context = [
+            'reason' => $reason,
+            'sub' => is_string($claims['sub'] ?? null) ? $claims['sub'] : null,
+            'iss' => is_string($claims['iss'] ?? null) ? $claims['iss'] : null,
+        ];
+        if ($claimName !== null) {
+            $context['claim'] = $claimName;
+            $context['claim_present'] = array_key_exists($claimName, $claims);
+        }
+
+        // Omeka's stream formatter writes only the message. Escape line breaks in provider data.
+        $details = json_encode($context, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $this->logger->warn('OIDC login denied ' . $details);
     }
 
     /**
